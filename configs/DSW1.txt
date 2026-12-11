@@ -1,0 +1,157 @@
+! DSW1 - Cisco 3560-24PS - core multilayer switch (VLANs, inter-VLAN routing, DHCP, ACLs)
+! Paste into the device CLI (Packet Tracer -> device -> CLI tab)
+!
+enable
+configure terminal
+hostname DSW1
+no ip domain-lookup
+ip domain-name securecorp.local
+enable secret Sec#Enable2026
+username admin privilege 15 secret Adm1n#Secure26
+service password-encryption
+banner motd # AUTHORIZED ACCESS ONLY - SecureCorp Ltd. All activity is monitored and logged. #
+!
+vtp mode transparent
+vlan 10
+ name ADMIN
+vlan 20
+ name SALES
+vlan 30
+ name GUEST
+vlan 40
+ name SERVERS
+vlan 99
+ name MGMT
+vlan 999
+ name PARKING
+vlan 1000
+ name NATIVE
+exit
+!
+! ---- Inter-VLAN routing (SVIs are the default gateways) ----
+ip routing
+interface vlan 10
+ description Gateway ADMIN
+ ip address 192.168.10.1 255.255.255.0
+ no shutdown
+interface vlan 20
+ description Gateway SALES
+ ip address 192.168.20.1 255.255.255.0
+ no shutdown
+interface vlan 30
+ description Gateway GUEST
+ ip address 192.168.30.1 255.255.255.0
+ no shutdown
+interface vlan 40
+ description Gateway SERVERS
+ ip address 192.168.40.1 255.255.255.0
+ no shutdown
+interface vlan 99
+ description Gateway MGMT
+ ip address 192.168.99.1 255.255.255.0
+ no shutdown
+!
+interface GigabitEthernet0/1
+ description Routed uplink to ASA-FW inside
+ no switchport
+ ip address 10.0.1.2 255.255.255.252
+ no shutdown
+ip route 0.0.0.0 0.0.0.0 10.0.1.1
+!
+! ---- Trunks to access switches ----
+interface range FastEthernet0/23 - 24
+ description Trunk to ASW1 / ASW2
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 1000
+ switchport trunk allowed vlan 10,20,30,99,1000
+ switchport nonegotiate
+ no shutdown
+!
+interface FastEthernet0/1
+ description SRV-FILE (internal server)
+ switchport mode access
+ switchport access vlan 40
+ switchport port-security
+ switchport port-security maximum 1
+ switchport port-security mac-address sticky
+ switchport port-security violation shutdown
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
+!
+interface range FastEthernet0/2 - 22 , GigabitEthernet0/2
+ description UNUSED - parked and disabled
+ switchport mode access
+ switchport access vlan 999
+ shutdown
+!
+spanning-tree vlan 10,20,30,40,99 root primary
+!
+! ---- DHCP for user VLANs ----
+ip dhcp excluded-address 192.168.10.1 192.168.10.10
+ip dhcp excluded-address 192.168.20.1 192.168.20.10
+ip dhcp excluded-address 192.168.30.1 192.168.30.10
+ip dhcp pool ADMIN
+ network 192.168.10.0 255.255.255.0
+ default-router 192.168.10.1
+ dns-server 172.16.1.10
+ip dhcp pool SALES
+ network 192.168.20.0 255.255.255.0
+ default-router 192.168.20.1
+ dns-server 172.16.1.10
+ip dhcp pool GUEST
+ network 192.168.30.0 255.255.255.0
+ default-router 192.168.30.1
+ dns-server 172.16.1.10
+exit
+!
+! ---- Inter-VLAN ACLs (applied inbound on the SVIs) ----
+ip access-list extended SALES-IN
+ permit udp any any eq bootps
+ permit tcp 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255 established
+ permit icmp 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255 echo-reply
+ deny ip 192.168.20.0 0.0.0.255 192.168.10.0 0.0.0.255
+ deny ip 192.168.20.0 0.0.0.255 192.168.99.0 0.0.0.255
+ permit ip 192.168.20.0 0.0.0.255 any
+ip access-list extended GUEST-IN
+ permit udp any any eq bootps
+ permit icmp 192.168.30.0 0.0.0.255 host 192.168.30.1
+ permit udp 192.168.30.0 0.0.0.255 host 172.16.1.10 eq domain
+ permit tcp 192.168.30.0 0.0.0.255 host 172.16.1.10 eq www
+ deny ip any 10.0.0.0 0.255.255.255
+ deny ip any 172.16.0.0 0.15.255.255
+ deny ip any 192.168.0.0 0.0.255.255
+ permit ip 192.168.30.0 0.0.0.255 any
+interface vlan 20
+ ip access-group SALES-IN in
+interface vlan 30
+ ip access-group GUEST-IN in
+exit
+!
+! ---- Secure management: SSH only, from the ADMIN VLAN only ----
+ip access-list standard MGMT-SSH
+ permit 192.168.10.0 0.0.0.255
+ deny any
+crypto key generate rsa general-keys modulus 2048
+ip ssh version 2
+ip ssh time-out 60
+ip ssh authentication-retries 3
+line console 0
+ login local
+ exec-timeout 5 0
+ logging synchronous
+line vty 0 15
+ access-class MGMT-SSH in
+ transport input ssh
+ login local
+ exec-timeout 5 0
+exit
+!
+! ---- Logging and time ----
+service timestamps log datetime msec
+logging host 192.168.40.10
+ntp server 192.168.40.10
+!
+end
+write memory

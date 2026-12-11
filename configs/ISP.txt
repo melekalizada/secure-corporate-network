@@ -1,0 +1,21 @@
+! ISP - Cisco 2911 ISR - simulated Internet provider
+! Paste into the device CLI (Packet Tracer -> device -> CLI tab)
+!
+enable
+configure terminal
+hostname ISP
+no ip domain-lookup
+interface GigabitEthernet0/0
+ description To R-HQ (SecureCorp HQ)
+ ip address 209.165.200.225 255.255.255.248
+ no shutdown
+interface GigabitEthernet0/1
+ description To R-BR (SecureCorp Branch)
+ ip address 198.51.100.1 255.255.255.252
+ no shutdown
+interface GigabitEthernet0/2
+ description "Internet" user network
+ ip address 203.0.113.1 255.255.255.0
+ no shutdown
+end
+write memory

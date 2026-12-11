@@ -1,0 +1,69 @@
+! ASA-FW - Cisco ASA 5506-X - firewall (inside / dmz / outside)
+! Paste into the device CLI (Packet Tracer -> device -> CLI tab)
+!
+enable
+! (press Enter at the empty "Password:" prompt the first time)
+configure terminal
+hostname ASA-FW
+domain-name securecorp.local
+enable password Sec#Enable2026
+username admin password Adm1n#Secure26
+!
+! ---- Remove the factory DHCP settings before changing the inside IP ----
+no dhcpd enable inside
+no dhcpd address 192.168.1.5-192.168.1.36 inside
+no dhcpd auto_config outside
+!
+! ---- Interfaces and security levels ----
+interface GigabitEthernet1/1
+ nameif outside
+ security-level 0
+ ip address 10.0.0.2 255.255.255.252
+ no shutdown
+interface GigabitEthernet1/2
+ nameif inside
+ security-level 100
+ ip address 10.0.1.1 255.255.255.252
+ no shutdown
+interface GigabitEthernet1/3
+ nameif dmz
+ security-level 50
+ ip address 172.16.1.1 255.255.255.0
+ no shutdown
+exit
+!
+! ---- Routing ----
+route outside 0.0.0.0 0.0.0.0 10.0.0.1
+route inside 192.168.0.0 255.255.192.0 10.0.1.2
+!
+! ---- What may enter from the outside ----
+access-list OUTSIDE-IN extended permit tcp any host 172.16.1.10 eq 80
+access-list OUTSIDE-IN extended permit udp any host 172.16.1.10 eq 53
+access-list OUTSIDE-IN extended permit icmp any host 172.16.1.10
+access-list OUTSIDE-IN extended permit ip 192.168.100.0 255.255.255.0 host 192.168.40.10
+access-list OUTSIDE-IN extended permit udp host 10.0.0.1 host 192.168.40.10 eq 514
+access-list OUTSIDE-IN extended permit udp host 10.0.0.1 host 192.168.40.10 eq 123
+access-list OUTSIDE-IN extended permit icmp any any echo-reply
+access-list OUTSIDE-IN extended permit icmp any any unreachable
+access-list OUTSIDE-IN extended deny ip any any
+access-group OUTSIDE-IN in interface outside
+!
+! ---- Stateful inspection of ICMP (so ping replies come back) ----
+class-map inspection_default
+ match default-inspection-traffic
+exit
+policy-map global_policy
+ class inspection_default
+  inspect icmp
+  inspect http
+  inspect dns
+exit
+service-policy global_policy global
+!
+! ---- Secure management ----
+aaa authentication ssh console LOCAL
+crypto key generate rsa modulus 2048
+ssh 192.168.10.0 255.255.255.0 inside
+ssh timeout 10
+end
+write memory

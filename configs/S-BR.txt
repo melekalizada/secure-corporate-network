@@ -1,0 +1,92 @@
+! S-BR - Cisco 2960-24TT - branch switch
+! Paste into the device CLI (Packet Tracer -> device -> CLI tab)
+!
+enable
+configure terminal
+hostname S-BR
+no ip domain-lookup
+ip domain-name securecorp.local
+enable secret Sec#Enable2026
+username admin privilege 15 secret Adm1n#Secure26
+service password-encryption
+banner motd # AUTHORIZED ACCESS ONLY - SecureCorp Ltd. All activity is monitored and logged. #
+!
+vtp mode transparent
+vlan 100
+ name BRANCH-USERS
+vlan 999
+ name PARKING
+exit
+interface vlan 1
+ shutdown
+interface vlan 100
+ ip address 192.168.100.2 255.255.255.0
+ no shutdown
+ip default-gateway 192.168.100.1
+!
+interface GigabitEthernet0/1
+ description Uplink to R-BR
+ switchport mode access
+ switchport access vlan 100
+ ip dhcp snooping trust
+ no shutdown
+!
+interface FastEthernet0/1
+ description PC-BR1
+ switchport mode access
+ switchport access vlan 100
+ switchport nonegotiate
+ switchport port-security
+ switchport port-security maximum 1
+ switchport port-security mac-address sticky
+ switchport port-security violation shutdown
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ ip dhcp snooping limit rate 10
+ no shutdown
+!
+interface FastEthernet0/2
+ description PC-BR2
+ switchport mode access
+ switchport access vlan 100
+ switchport nonegotiate
+ switchport port-security
+ switchport port-security maximum 1
+ switchport port-security mac-address sticky
+ switchport port-security violation shutdown
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ ip dhcp snooping limit rate 10
+ no shutdown
+!
+interface range FastEthernet0/3 - 24 , GigabitEthernet0/2
+ description UNUSED - parked and disabled
+ switchport mode access
+ switchport access vlan 999
+ shutdown
+!
+ip dhcp snooping
+ip dhcp snooping vlan 100
+no ip dhcp snooping information option
+!
+! ---- Secure management: SSH only, from the ADMIN VLAN only ----
+ip access-list standard MGMT-SSH
+ permit 192.168.10.0 0.0.0.255
+ deny any
+crypto key generate rsa general-keys modulus 2048
+ip ssh version 2
+ip ssh time-out 60
+ip ssh authentication-retries 3
+line console 0
+ login local
+ exec-timeout 5 0
+ logging synchronous
+line vty 0 15
+ access-class MGMT-SSH in
+ transport input ssh
+ login local
+ exec-timeout 5 0
+exit
+!
+end
+write memory

@@ -1,0 +1,90 @@
+! R-BR - Cisco 2911 ISR - branch router (NAT, DHCP, IPsec VPN)
+! Paste into the device CLI (Packet Tracer -> device -> CLI tab)
+!
+enable
+configure terminal
+hostname R-BR
+no ip domain-lookup
+ip domain-name securecorp.local
+enable secret Sec#Enable2026
+username admin privilege 15 secret Adm1n#Secure26
+service password-encryption
+security passwords min-length 10
+login block-for 120 attempts 3 within 60
+banner motd # AUTHORIZED ACCESS ONLY - SecureCorp Ltd. All activity is monitored and logged. #
+!
+! ---- Security licence (needed for IPsec) - then: write memory + reload ----
+! license boot module c2900 technology-package securityk9
+!
+interface GigabitEthernet0/0
+ description WAN - link to ISP
+ ip address 198.51.100.2 255.255.255.252
+ ip nat outside
+ no shutdown
+interface GigabitEthernet0/1
+ description Branch LAN
+ ip address 192.168.100.1 255.255.255.0
+ ip nat inside
+ no shutdown
+interface GigabitEthernet0/2
+ description UNUSED
+ shutdown
+exit
+!
+ip route 0.0.0.0 0.0.0.0 198.51.100.1
+!
+! ---- DHCP for branch users ----
+ip dhcp excluded-address 192.168.100.1 192.168.100.10
+ip dhcp pool BRANCH
+ network 192.168.100.0 255.255.255.0
+ default-router 192.168.100.1
+ dns-server 209.165.200.227
+exit
+!
+! ---- NAT for Internet access (VPN traffic exempt) ----
+access-list 120 deny ip 192.168.100.0 0.0.0.255 192.168.0.0 0.0.63.255
+access-list 120 permit ip 192.168.100.0 0.0.0.255 any
+ip nat inside source list 120 interface GigabitEthernet0/0 overload
+!
+! ---- Site-to-site IPsec VPN to HQ (mirror of R-HQ) ----
+crypto isakmp policy 10
+ encryption aes 256
+ hash sha
+ authentication pre-share
+ group 5
+ lifetime 86400
+exit
+crypto isakmp key VPNkey#HQ-BR-2026 address 209.165.200.226
+crypto ipsec transform-set HQ-BR-SET esp-aes 256 esp-sha-hmac
+access-list 110 permit ip 192.168.100.0 0.0.0.255 192.168.0.0 0.0.63.255
+crypto map HQ-BR-MAP 10 ipsec-isakmp
+ description VPN to HQ
+ set peer 209.165.200.226
+ set transform-set HQ-BR-SET
+ match address 110
+exit
+interface GigabitEthernet0/0
+ crypto map HQ-BR-MAP
+exit
+!
+! ---- Secure management: SSH only, from the ADMIN VLAN only ----
+ip access-list standard MGMT-SSH
+ permit 192.168.10.0 0.0.0.255
+ deny any
+crypto key generate rsa general-keys modulus 2048
+ip ssh version 2
+ip ssh time-out 60
+ip ssh authentication-retries 3
+line console 0
+ login local
+ exec-timeout 5 0
+ logging synchronous
+line vty 0 15
+ access-class MGMT-SSH in
+ transport input ssh
+ login local
+ exec-timeout 5 0
+exit
+!
+end
+write memory

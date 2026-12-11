@@ -1,0 +1,113 @@
+! ASW2 - Cisco 2960-24TT - access switch 2
+! Paste into the device CLI (Packet Tracer -> device -> CLI tab)
+!
+enable
+configure terminal
+hostname ASW2
+no ip domain-lookup
+ip domain-name securecorp.local
+enable secret Sec#Enable2026
+username admin privilege 15 secret Adm1n#Secure26
+service password-encryption
+banner motd # AUTHORIZED ACCESS ONLY - SecureCorp Ltd. All activity is monitored and logged. #
+!
+vtp mode transparent
+vlan 10
+ name ADMIN
+vlan 20
+ name SALES
+vlan 30
+ name GUEST
+vlan 99
+ name MGMT
+vlan 999
+ name PARKING
+vlan 1000
+ name NATIVE
+exit
+!
+! ---- Management interface ----
+interface vlan 1
+ shutdown
+interface vlan 99
+ description Management
+ ip address 192.168.99.12 255.255.255.0
+ no shutdown
+ip default-gateway 192.168.99.1
+!
+! ---- Trunk to the core (DTP disabled, non-default native VLAN) ----
+interface GigabitEthernet0/1
+ description Trunk to DSW1
+ switchport mode trunk
+ switchport trunk native vlan 1000
+ switchport trunk allowed vlan 10,20,30,99,1000
+ switchport nonegotiate
+ ip dhcp snooping trust
+ no shutdown
+!
+! ---- User access ports ----
+interface FastEthernet0/1
+ description PC-SALES2
+ switchport mode access
+ switchport access vlan 20
+ switchport nonegotiate
+ switchport port-security
+ switchport port-security maximum 1
+ switchport port-security mac-address sticky
+ switchport port-security violation shutdown
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ ip dhcp snooping limit rate 10
+ no shutdown
+!
+interface FastEthernet0/2
+ description LAPTOP-GUEST
+ switchport mode access
+ switchport access vlan 30
+ switchport nonegotiate
+ switchport port-security
+ switchport port-security maximum 1
+ switchport port-security mac-address sticky
+ switchport port-security violation shutdown
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ ip dhcp snooping limit rate 10
+ no shutdown
+!
+interface range FastEthernet0/3 - 24 , GigabitEthernet0/2
+ description UNUSED - parked and disabled
+ switchport mode access
+ switchport access vlan 999
+ shutdown
+!
+! ---- DHCP snooping (stops rogue DHCP servers) ----
+ip dhcp snooping
+ip dhcp snooping vlan 10,20,30
+no ip dhcp snooping information option
+!
+! ---- Secure management: SSH only, from the ADMIN VLAN only ----
+ip access-list standard MGMT-SSH
+ permit 192.168.10.0 0.0.0.255
+ deny any
+crypto key generate rsa general-keys modulus 2048
+ip ssh version 2
+ip ssh time-out 60
+ip ssh authentication-retries 3
+line console 0
+ login local
+ exec-timeout 5 0
+ logging synchronous
+line vty 0 15
+ access-class MGMT-SSH in
+ transport input ssh
+ login local
+ exec-timeout 5 0
+exit
+!
+! ---- Logging and time ----
+service timestamps log datetime msec
+logging host 192.168.40.10
+ntp server 192.168.40.10
+!
+end
+write memory
