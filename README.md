@@ -14,7 +14,6 @@ Course project for **Cybersecurity Essentials**, WSIiZ Rzeszów.
 | [`packet-tracer/SecureCorp_Network_Malak_Alizada.pkt`](packet-tracer/) | Packet Tracer file with the complete working network |
 | [`configs/`](configs/) | CLI configuration for every network device |
 | [`images/`](images/) | Topology diagram and 24 verification screenshots |
-| [`docs/`](docs/) | Step-by-step build guide (in Azerbaijani) |
 
 ## Topology overview
 
